@@ -1,0 +1,5 @@
+/target
+*.log
+# Local test profiles and screenshots
+/scratch/
+*.png.tmp
