@@ -82,6 +82,9 @@ impl Server {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct General {
+    /// Set once the first-run default (start with Windows) has been applied, so a later "off" is respected.
+    /// Whether it is on now is read from the registry, not from here.
+    pub autostart_initialised: bool,
     pub keep_history: bool,
     pub history_limit: usize,
     /// Pause all notifications. Messages are still received and recorded.
@@ -90,7 +93,7 @@ pub struct General {
 
 impl Default for General {
     fn default() -> Self {
-        Self { keep_history: true, history_limit: DEFAULT_HISTORY_LIMIT, paused: false }
+        Self { autostart_initialised: false, keep_history: true, history_limit: DEFAULT_HISTORY_LIMIT, paused: false }
     }
 }
 

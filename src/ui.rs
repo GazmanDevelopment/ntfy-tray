@@ -123,6 +123,8 @@ pub struct NtfyApp {
     confirm_clear: bool,
     last_icon: Option<(IconState, String)>,
     last_save: Instant,
+    startup_on: bool,
+    startup_error: Option<String>,
     /// eframe shows the window after its first frame whatever was asked, so for a hidden start we keep telling it to hide for a moment.
     hide_until: Option<Instant>,
 }
@@ -178,6 +180,8 @@ impl NtfyApp {
             confirm_clear: false,
             last_icon: None,
             last_save: Instant::now(),
+            startup_on: crate::autostart::Autostart::new().is_enabled(),
+            startup_error: None,
             hide_until: p.start_hidden.then(|| Instant::now() + Duration::from_secs(3)),
         };
         app.core.apply(&app.cfg);
@@ -599,6 +603,28 @@ impl NtfyApp {
         }
     }
 
+    fn startup_checkbox(&mut self, ui: &mut egui::Ui) {
+        use crate::autostart::Autostart;
+        let allowed = Autostart::allowed();
+        let mut on = self.startup_on;
+        let response = ui.add_enabled(allowed, egui::Checkbox::new(&mut on, "Start with Windows (hidden in the tray)"));
+        if !allowed {
+            response.on_disabled_hover_text("Not available in a debug build or a test profile.");
+        } else if on != self.startup_on {
+            let result = std::env::current_exe().map_err(anyhow::Error::from).and_then(|exe| Autostart::new().set_enabled(on, &exe));
+            match result {
+                Ok(()) => {
+                    self.startup_on = on;
+                    self.startup_error = None;
+                }
+                Err(e) => self.startup_error = Some(format!("Could not change the startup setting: {e:#}")),
+            }
+        }
+        if let Some(e) = &self.startup_error {
+            ui.colored_label(Color32::from_rgb(185, 28, 28), e);
+        }
+    }
+
     fn settings_tab(&mut self, ui: &mut egui::Ui) {
         let mut changed = false;
         ui.add_space(6.0);
@@ -606,6 +632,7 @@ impl NtfyApp {
         if ui.checkbox(&mut paused, "Pause notifications (messages are still collected in the list)").changed() {
             self.set_paused(paused);
         }
+        self.startup_checkbox(ui);
         changed |= ui.checkbox(&mut self.draft.general.keep_history, "Keep the message list on this PC between runs").changed();
         ui.horizontal(|ui| {
             ui.label("Messages to keep");

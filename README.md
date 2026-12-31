@@ -13,6 +13,7 @@ I built it to get alerts from apps running on my home server onto my PC without 
 - Reconnects on its own with backoff, and resumes from the last message it saw so nothing is missed while the PC sleeps.
 - Token or username/password sign-in for protected servers. Secrets go to Windows Credential Manager.
 - Closing the window hides it. Left-click the tray icon to bring it back. Right-click for Open, Pause notifications and Quit.
+- Starts with Windows (hidden in the tray) by default. Untick it in Settings and it stays off.
 - Only one copy runs at a time.
 
 ## Security notes
@@ -23,7 +24,7 @@ I built it to get alerts from apps running on my home server onto my PC without 
 - Redirects are not followed, so a server can't bounce your sign-in to another host.
 - Message text is cleaned (control and bidirectional override characters removed, lengths capped) before it is shown or stored.
 - Sign-in over plain `http` is allowed but shows a warning.
-- The only thing written outside its own folders is one registry key, `HKCU\Software\Classes\AppUserModelId\GazmanDevelopment.NtfyTray`, which gives the toasts their name and icon. It adds nothing to startup.
+- The only thing written outside its own folders is one registry key, `HKCU\Software\Classes\AppUserModelId\GazmanDevelopment.NtfyTray`, which gives the toasts their name and icon. Separately, "Start with Windows" adds one value, `NtfyTray`, to your own `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` key (no admin rights). The Settings checkbox removes it. Debug builds never write it.
 
 ## Build
 

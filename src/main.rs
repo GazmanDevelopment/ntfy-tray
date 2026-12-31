@@ -1,6 +1,7 @@
 //! ntfy-tray: a Windows tray client for ntfy servers. Many servers, many topics, native notifications.
 #![cfg_attr(not(test), windows_subsystem = "windows")]
 
+mod autostart;
 mod config;
 mod core;
 mod history;
@@ -66,7 +67,8 @@ fn run_app(dirs: &AppDirs, minimized: bool, tab: Option<ui::Tab>) -> Result<()> 
 
     secrets::init_windows_store()?;
     let secrets: Arc<dyn SecretStore> = Arc::new(CredentialStore);
-    let (cfg, startup_notice) = load_config(dirs);
+    let (mut cfg, startup_notice) = load_config(dirs);
+    first_run_autostart(dirs, &mut cfg);
 
     if let Ok(png) = icon::png(icon::IconState::Normal, 64) {
         let _ = std::fs::create_dir_all(dirs.icon_file.parent().unwrap_or(&dirs.log_dir));
@@ -152,6 +154,32 @@ fn run_app(dirs: &AppDirs, minimized: bool, tab: Option<ui::Tab>) -> Result<()> 
     .map_err(|e| anyhow::anyhow!("the window system failed: {e}"))?;
     drop(instance);
     Ok(())
+}
+
+/// The first time it runs, the app starts with Windows (the Settings tab turns that off, and that choice is
+/// kept). Afterwards it only repairs the entry if the program has been moved.
+fn first_run_autostart(dirs: &AppDirs, cfg: &mut Config) {
+    if !autostart::Autostart::allowed() {
+        return;
+    }
+    let Ok(exe) = std::env::current_exe() else { return };
+    let startup = autostart::Autostart::new();
+    if !cfg.general.autostart_initialised {
+        match startup.set_enabled(true, &exe) {
+            Ok(()) => {
+                cfg.general.autostart_initialised = true;
+                if let Err(e) = cfg.save(&dirs.config_file) {
+                    tracing::warn!("could not save the settings: {e:#}");
+                }
+            }
+            Err(e) => tracing::warn!("could not set up starting with Windows: {e:#}"),
+        }
+    } else if startup.is_enabled()
+        && !startup.points_to(&exe)
+        && let Err(e) = startup.set_enabled(true, &exe)
+    {
+        tracing::warn!("could not update the startup entry: {e:#}");
+    }
 }
 
 /// A damaged settings file is kept (renamed) and the defaults are used, so it is never silently overwritten.

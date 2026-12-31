@@ -11,7 +11,7 @@ ntfy-tray: a Windows tray client for ntfy (https://ntfy.sh). Rust, Windows only.
 - Topic names must pass `validate_topic` before they reach a request address, including topics read from a hand-edited config.
 - Redirects are never followed (a redirect could carry the sign-in elsewhere).
 - Unit tests make no real network calls. Use the in-process fake server in `stream.rs`.
-- The only registry write is the notification name key (`HKCU\Software\Classes\AppUserModelId\GazmanDevelopment.NtfyTray`), which Windows needs to show the app name and icon on toasts. Nothing is ever added to startup entries unless the user turns that on in Settings.
+- The only registry write is the notification name key (`HKCU\Software\Classes\AppUserModelId\GazmanDevelopment.NtfyTray`), which Windows needs to show the app name and icon on toasts. The one startup entry is the value `NtfyTray` in `HKCU\...\CurrentVersion\Run` (`src/autostart.rs`): on by default at first run, the Settings checkbox removes it. It is never written by a debug build or when `NTFY_TRAY_HOME` is set, and the command is always quoted.
 - Set `NTFY_TRAY_HOME` to a scratch folder when running the app for testing, so a real profile is never touched.
 
 ## Commands
