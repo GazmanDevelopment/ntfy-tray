@@ -97,7 +97,25 @@ impl Shared {
     }
 
     fn status(&self, server_id: &str, status: ConnStatus) {
+        log_status(server_id, &status);
         self.send(CoreEvent::Status { server_id: server_id.to_string(), status });
+    }
+}
+
+/// One line per change of state, so a reconnect can be checked afterwards. Only the server's random id and a
+/// plain-words reason are written: never an address, a topic name or any message text (`describe_error`
+/// already leaves addresses out, and an invalid-settings reason can quote a topic, so it is not logged).
+fn log_status(server_id: &str, status: &ConnStatus) {
+    let id: String = server_id.chars().take(8).collect();
+    match status {
+        ConnStatus::Connecting => tracing::info!("server {id}: connecting"),
+        ConnStatus::Connected => tracing::info!("server {id}: connected"),
+        ConnStatus::Retrying { reason, in_secs } => tracing::info!("server {id}: connection lost ({reason}); trying again in {in_secs}s"),
+        ConnStatus::AuthRefused { code, in_secs } => {
+            tracing::warn!("server {id}: sign-in refused (HTTP {code}); trying again in {in_secs}s")
+        }
+        ConnStatus::Invalid { .. } => tracing::warn!("server {id}: settings cannot be used; not connecting"),
+        ConnStatus::Stopped => tracing::info!("server {id}: stopped"),
     }
 }
 
@@ -295,11 +313,18 @@ async fn session(
     let mut last_data = Instant::now();
     let mut tick = tokio::time::interval((sh.timing.idle_timeout / 4).clamp(Duration::from_millis(20), Duration::from_secs(2)));
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    let mut last_tick_clock = now_unix();
 
     loop {
         tokio::select! {
             _ = cancel.cancelled() => return end(End::Cancelled),
             _ = tick.tick() => {
+                // The wall clock jumping ahead of the ticks means the PC was asleep (or frozen) for a while.
+                let clock = now_unix();
+                if clock - last_tick_clock > 30 {
+                    tracing::info!("server {}: the PC was paused for about {}s (sleep?)", spec.server.id.chars().take(8).collect::<String>(), clock - last_tick_clock);
+                }
+                last_tick_clock = clock;
                 if let Some(n) = ctx.limiter.take_summary(Instant::now())
                     && !sh.paused.load(Ordering::Relaxed) {
                         sh.notifier.summary(n);
